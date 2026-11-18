@@ -1,8 +1,10 @@
 package com.lutfialvarop.ragaya.ui.fittingroom
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -22,35 +24,43 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-
+import coil.compose.AsyncImage
+import com.lutfialvarop.ragaya.data.remote.dto.GarmentDto
 import com.lutfialvarop.ragaya.ui.component.DetailTopBar
 
 @Composable
 fun FittingRoomScreen(
+    viewModel: FittingRoomViewModel,
     onBackClick: () -> Unit
 ) {
+    val context = LocalContext.current
+    val state by viewModel.uiState.collectAsState()
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        uri?.let { viewModel.uploadReferencePhoto(context, it) }
+    }
+
     BackHandler {
         onBackClick()
     }
 
-    // STATE LOGIKA: Mengecek apakah user sudah punya foto referensi
-    // Pada implementasi asli, ini didapat dari Backend/ViewModel (misal: user.referenceImageUrl != null)
-    var hasReferenceImage by remember { mutableStateOf(false) }
-
     Scaffold(
         topBar = {
-            // Menggunakan DetailTopBar sesuai permintaan
             DetailTopBar(
                 title = "Virtual Try-On",
                 onBackClick = onBackClick
             )
         },
         bottomBar = {
-            if (hasReferenceImage) {
+            if (state.hasReferenceImage && state.currentHistoryId != null) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -58,9 +68,10 @@ fun FittingRoomScreen(
                         .padding(16.dp)
                 ) {
                     Button(
-                        onClick = { /* TODO: Simpan ke Saved Outfits */ },
-                        modifier = Modifier.fillMaxWidth().height(56.dp),
-                        // KUNCI PERBAIKAN: Gunakan onBackground agar dinamis (putih di dark mode)
+                        onClick = { viewModel.saveCurrentOutfit() },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.onBackground,
                             contentColor = MaterialTheme.colorScheme.background
@@ -68,14 +79,14 @@ fun FittingRoomScreen(
                         shape = RoundedCornerShape(50)
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.BookmarkBorder,
+                            imageVector = if (state.isSavedSuccess) Icons.Default.Check else Icons.Outlined.BookmarkBorder,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp) // Hapus tint statis
+                            modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Save Outfit",
-                            fontSize = 16.sp, // Hapus color statis
+                            text = if (state.isSavedSuccess) "Saved to Outfits" else "Save Outfit",
+                            fontSize = 16.sp,
                             fontWeight = FontWeight.Medium
                         )
                     }
@@ -84,13 +95,35 @@ fun FittingRoomScreen(
         },
         containerColor = MaterialTheme.colorScheme.background
     ) { paddingValues ->
-        Box(modifier = Modifier.padding(paddingValues)) {
-            if (!hasReferenceImage) {
-                // Tampilan jika user belum punya foto referensi (Di-skip saat login)
-                UploadReferenceView(onUploadSuccess = { hasReferenceImage = true })
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+        ) {
+            if (state.isLoading && !state.hasReferenceImage) {
+                CircularProgressIndicator(
+                    modifier = Modifier.align(Alignment.Center),
+                    color = MaterialTheme.colorScheme.primary
+                )
+            } else if (!state.hasReferenceImage) {
+                UploadReferenceView(
+                    isUploading = state.isLoading,
+                    onUploadClick = { photoPickerLauncher.launch("image/*") }
+                )
             } else {
-                // Tampilan Utama Virtual Try-On jika foto referensi sudah ada[cite: 2]
-                VirtualTryOnMainView()
+                val displayImageUrl = state.generatedImageUrl ?: state.referenceImageUrl
+
+                VirtualTryOnMainView(
+                    imageUrl = displayImageUrl,
+                    isGenerating = state.isGeneratingTryOn,
+                    selectedCategory = state.selectedCategory,
+                    garments = state.garments,
+                    selectedGarmentId = state.selectedGarmentId,
+                    errorMessage = state.errorMessage,
+                    onCategorySelect = { viewModel.selectCategory(it) },
+                    onGarmentClick = { viewModel.tryOnGarment(it) },
+                    onChangePhotoClick = { photoPickerLauncher.launch("image/*") }
+                )
             }
         }
     }
@@ -100,7 +133,10 @@ fun FittingRoomScreen(
 // 1. TAMPILAN UPLOAD FOTO REFERENSI (Jika belum ada)
 // =========================================================================
 @Composable
-fun UploadReferenceView(onUploadSuccess: () -> Unit) {
+fun UploadReferenceView(
+    isUploading: Boolean = false,
+    onUploadClick: () -> Unit
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -139,19 +175,28 @@ fun UploadReferenceView(onUploadSuccess: () -> Unit) {
         )
         Spacer(modifier = Modifier.height(32.dp))
         Button(
-            onClick = {
-                // TODO: Panggil fungsi buka galeri/kamera di sini.
-                // Jika sukses, jalankan onUploadSuccess()
-                onUploadSuccess()
-            },
+            onClick = onUploadClick,
+            enabled = !isUploading,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(50.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.onBackground,
+                contentColor = MaterialTheme.colorScheme.background
+            ),
             shape = RoundedCornerShape(50)
         ) {
-            Icon(Icons.Outlined.PhotoCamera, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("Upload Photo")
+            if (isUploading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(20.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.background
+                )
+            } else {
+                Icon(Icons.Outlined.PhotoCamera, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Upload Photo")
+            }
         }
     }
 }
@@ -160,18 +205,19 @@ fun UploadReferenceView(onUploadSuccess: () -> Unit) {
 // 2. TAMPILAN UTAMA VIRTUAL TRY-ON
 // =========================================================================
 @Composable
-fun VirtualTryOnMainView() {
+fun VirtualTryOnMainView(
+    imageUrl: String?,
+    isGenerating: Boolean,
+    selectedCategory: String,
+    garments: List<GarmentDto>,
+    selectedGarmentId: String?,
+    errorMessage: String? = null,
+    onCategorySelect: (String) -> Unit,
+    onGarmentClick: (String) -> Unit,
+    onChangePhotoClick: () -> Unit
+) {
     val scrollState = rememberScrollState()
-
-    // Data Simulasi
-    val categories = listOf("Tops", "Bottoms", "Outerwear", "Footwear") //[cite: 2]
-    var selectedCategory by remember { mutableStateOf("Tops") }
-
-    val tryOnItems = listOf(
-        Pair("Washed Denim", true), // isSelected = true[cite: 2]
-        Pair("Oversized Blazer", false),
-        Pair("Oxford Shirt", false)
-    )
+    val categories = listOf("Tops", "Bottoms", "Outerwear", "Footwear")
 
     Column(
         modifier = Modifier
@@ -179,12 +225,25 @@ fun VirtualTryOnMainView() {
             .verticalScroll(scrollState)
             .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
-        // Bagian Gambar Model & Kontrol[cite: 2]
-        ModelImageSection()
+        // Bagian Gambar Model & Kontrol
+        ModelImageSection(
+            imageUrl = imageUrl,
+            isGenerating = isGenerating,
+            onChangePhotoClick = onChangePhotoClick
+        )
+
+        if (!errorMessage.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = errorMessage,
+                color = MaterialTheme.colorScheme.error,
+                fontSize = 12.sp
+            )
+        }
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        // Bagian Kategori Pakaian (Tops, Bottoms, dll)[cite: 2]
+        // Bagian Kategori Pakaian (Tops, Bottoms, Outerwear, Footwear)
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxWidth()
@@ -193,9 +252,9 @@ fun VirtualTryOnMainView() {
                 val isActive = category == selectedCategory
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = if (isActive) Color(0xFF1C1A17) else MaterialTheme.colorScheme.surfaceVariant, // Aktif hitam, tidak aktif abu-abu[cite: 2]
-                    contentColor = if (isActive) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.clickable { selectedCategory = category }
+                    color = if (isActive) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = if (isActive) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.clickable { onCategorySelect(category) }
                 ) {
                     Text(
                         text = category,
@@ -209,29 +268,48 @@ fun VirtualTryOnMainView() {
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        // Bagian Daftar Pakaian (Cards)[cite: 2]
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            items(tryOnItems) { item ->
-                GarmentTryOnCard(
-                    title = item.first,
-                    isActive = item.second //[cite: 2]
+        // Bagian Daftar Pakaian (Cards)
+        if (garments.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(130.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "No garments in $selectedCategory yet.",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        } else {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                items(garments, key = { it.id }) { item ->
+                    GarmentTryOnCard(
+                        garment = item,
+                        isActive = item.id == selectedGarmentId,
+                        onClick = { onGarmentClick(item.id) }
+                    )
+                }
             }
         }
 
-        // Spacer untuk memberikan ruang ekstra di bawah agar konten tidak tertutup tombol Save Outfit
-        Spacer(modifier = Modifier.height(80.dp))
+        Spacer(modifier = Modifier.height(96.dp))
     }
 }
 
 // =========================================================================
-// 3. KOMPONEN GAMBAR MODEL UTAMA
+// 3. KOMPONEN GAMBAR MODEL UTAMA (Dengan AsyncImage)
 // =========================================================================
 @Composable
-fun ModelImageSection() {
+fun ModelImageSection(
+    imageUrl: String?,
+    isGenerating: Boolean,
+    onChangePhotoClick: () -> Unit
+) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -239,33 +317,72 @@ fun ModelImageSection() {
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
     ) {
-        // Top Controls: Change Photo saja
+        // Lapisan 1 (Paling Belakang): Foto Referensi / Hasil Try-On dari Server
+        if (!imageUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = imageUrl,
+                contentDescription = "Virtual Try-On Model",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        // Lapisan 2: Overlay Loading saat AI memproses Try-On
+        if (isGenerating) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.45f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(color = Color.White)
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "Generating Try-On...",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+        }
+
+        // Lapisan 3: Top Controls (Change Photo rata kanan, tanpa chip Male/Female)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            // KUNCI: Ubah dari SpaceBetween menjadi End agar tombol langsung rata kanan
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.Top
         ) {
-            // Chip Change Photo
             Surface(
                 shape = RoundedCornerShape(50),
                 color = Color.White.copy(alpha = 0.9f),
-                modifier = Modifier.clickable { /* TODO: Ganti Foto */ }
+                modifier = Modifier.clickable { onChangePhotoClick() }
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
-                    Icon(Icons.Outlined.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.Black)
+                    Icon(
+                        imageVector = Icons.Outlined.PhotoCamera,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = Color.Black
+                    )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Change Photo", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.Black)
+                    Text(
+                        text = "Change Photo",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.Black
+                    )
                 }
             }
         }
 
-        // Zoom Button di Kanan Bawah[cite: 2]
+        // Lapisan 4: Zoom Button di Kanan Bawah
         Surface(
             shape = CircleShape,
             color = Color.White,
@@ -288,56 +405,75 @@ fun ModelImageSection() {
 // =========================================================================
 @Composable
 fun GarmentTryOnCard(
-    title: String,
-    isActive: Boolean
+    garment: GarmentDto,
+    isActive: Boolean,
+    onClick: () -> Unit
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.width(130.dp)
+        modifier = Modifier
+            .width(130.dp)
+            .clickable { onClick() }
     ) {
         Surface(
             shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.surface,
-            // Jika aktif, beri border hitam tebal[cite: 2]
-            border = if (isActive) BorderStroke(2.dp, Color.Black) else BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant),
+            border = if (isActive) {
+                BorderStroke(2.dp, MaterialTheme.colorScheme.onBackground)
+            } else {
+                BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant)
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(130.dp)
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                // Placeholder Gambar Pakaian
-                Box(
+                AsyncImage(
+                    model = garment.imageUrl,
+                    contentDescription = garment.title,
+                    contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxSize()
                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
                 )
 
-                // Label "Active" di sudut kiri atas[cite: 2]
                 if (isActive) {
                     Surface(
                         shape = RoundedCornerShape(bottomEnd = 12.dp, topStart = 10.dp),
-                        color = Color.Black,
+                        color = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.align(Alignment.TopStart)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
-                            Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.background,
+                                modifier = Modifier.size(12.dp)
+                            )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Active", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                            Text(
+                                text = "Active",
+                                color = MaterialTheme.colorScheme.background,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium
+                            )
                         }
                     }
                 }
             }
         }
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
         Text(
-            text = title,
+            text = garment.title,
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onBackground,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

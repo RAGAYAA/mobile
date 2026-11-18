@@ -13,27 +13,36 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.lutfialvarop.ragaya.data.remote.dto.GarmentDto
+import com.lutfialvarop.ragaya.data.remote.dto.StylistSuggestionItemDto
 import com.lutfialvarop.ragaya.ui.component.DetailTopBar
+import java.text.NumberFormat
+import java.util.Locale
 
 @Composable
 fun StylistResultScreen(
+    viewModel: StylistViewModel,
     onBackClick: () -> Unit
 ) {
+    val uiState by viewModel.uiState.collectAsState()
     val scrollState = rememberScrollState()
 
     BackHandler {
         onBackClick()
     }
 
-    // Scaffold tanpa bottom bar
     Scaffold(
         topBar = {
             DetailTopBar(
@@ -43,6 +52,28 @@ fun StylistResultScreen(
         },
         containerColor = MaterialTheme.colorScheme.background
     ) { paddingValues ->
+        val result = (uiState as? StylistUiState.Success)?.result
+
+        if (result == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "No recommendation data available.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 14.sp
+                )
+            }
+            return@Scaffold
+        }
+
+        val ownedCount = result.items.size
+        val newPurchaseCount = result.suggestions.size
+        val previewImageUrl = result.items.firstOrNull()?.imageUrl
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -50,31 +81,68 @@ fun StylistResultScreen(
                 .padding(paddingValues)
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
-            // 1. Label AI Stylist & Tema Outfit[cite: 3]
+            // 1. Label AI Stylist & Tema Outfit
             Row(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(Color(0xFFB54B3E))) // Red Dot[cite: 3]
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFB54B3E))
+                    )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("AI STYLIST", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB54B3E), letterSpacing = 1.sp) //[cite: 3]
+                    Text(
+                        text = "AI STYLIST",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFB54B3E),
+                        letterSpacing = 1.sp
+                    )
                 }
-                Text("Rock Casual Capsule", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) //[cite: 3]
+                Text(
+                    text = result.themeName,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
 
-            // 2. Gambar Model Utama (Tanpa chip Male/Female)[cite: 3]
+            if (!result.description.isNullOrBlank()) {
+                Text(
+                    text = result.description,
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(bottom = 12.dp)
+                )
+            }
+
+            // 2. Gambar Preview Outfit Utama (Mengambil gambar item pertama dari result.items)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(400.dp)
+                    .height(380.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             ) {
-                // TODO: AsyncImage gambar model di sini
+                if (!previewImageUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = previewImageUrl,
+                        contentDescription = result.themeName,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
 
-                // Chip Change Photo[cite: 3]
+                // Chip Change Photo
                 Surface(
                     shape = RoundedCornerShape(50),
                     color = Color.White.copy(alpha = 0.9f),
@@ -87,13 +155,23 @@ fun StylistResultScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                     ) {
-                        Icon(Icons.Outlined.PhotoCamera, contentDescription = null, modifier = Modifier.size(14.dp), tint = Color.Black) //[cite: 3]
+                        Icon(
+                            imageVector = Icons.Outlined.PhotoCamera,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = Color.Black
+                        )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Change Photo", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.Black) //[cite: 3]
+                        Text(
+                            text = "Change Photo",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.Black
+                        )
                     }
                 }
 
-                // Tombol Zoom[cite: 3]
+                // Tombol Zoom
                 Surface(
                     shape = CircleShape,
                     color = Color.White,
@@ -104,16 +182,21 @@ fun StylistResultScreen(
                         .size(40.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.ZoomIn, contentDescription = "Zoom", tint = Color.Black, modifier = Modifier.size(20.dp)) //[cite: 3]
+                        Icon(
+                            imageVector = Icons.Outlined.ZoomIn,
+                            contentDescription = "Zoom",
+                            tint = Color.Black,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // 3. Header Garment Breakdown[cite: 3]
+            // 3. Header Garment Breakdown
             Text(
-                text = "GARMENT BREAKDOWN 2 New Purchases • 2 In Wardrobe", //[cite: 3]
+                text = "GARMENT BREAKDOWN • $newPurchaseCount New Suggestions • $ownedCount In Wardrobe",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -121,53 +204,61 @@ fun StylistResultScreen(
             )
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 4. List Pakaian[cite: 3]
+            // 4. List Pakaian dari Wardrobe + Saran Pembelian Baru dari AI
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                ResultGarmentItem(
-                    title = "Boxy Washed Black Denim",
-                    subtitle = "Monostudio",
-                    price = "Rp380.000",
-                    isOwned = false //[cite: 3]
-                )
-                ResultGarmentItem(
-                    title = "Heavyweight Charcoal Tee",
-                    subtitle = "Humble Goods",
-                    price = "Rp170.000",
-                    isOwned = false //[cite: 3]
-                )
-                ResultGarmentItem(
-                    title = "Straight Leg Selvedge Denim",
-                    subtitle = "In Wardrobe",
-                    price = "Rp0",
-                    isOwned = true //[cite: 3]
-                )
-                ResultGarmentItem(
-                    title = "Classic Chelsea Boots",
-                    subtitle = "In Wardrobe",
-                    price = "Rp0",
-                    isOwned = true //[cite: 3]
-                )
+                result.items.forEach { garment ->
+                    ResultGarmentItem(garment = garment)
+                }
+                result.suggestions.forEach { suggestion ->
+                    ResultSuggestionItem(suggestion = suggestion)
+                }
             }
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // 5. Summary Card[cite: 3]
+            // 5. Summary Card
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Total New Purchases (2 Items)", fontSize = 12.sp, color = MaterialTheme.colorScheme.onBackground) //[cite: 3]
-                        Text("Rp550.000", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground) //[cite: 3]
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Estimated Total Outfit Value",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            text = formatRupiah(result.totalPrice),
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
                     }
                     Spacer(modifier = Modifier.height(12.dp))
                     HorizontalDivider(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
                     Spacer(modifier = Modifier.height(12.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Items from Your Closet (2 Items)", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) //[cite: 3]
-                        Text("Saved Rp0", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color(0xFF4CAF50)) // Hijau[cite: 3]
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Items from Your Closet ($ownedCount Items)",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "Saved Rp0",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color(0xFF4CAF50)
+                        )
                     }
                 }
             }
@@ -180,26 +271,25 @@ fun StylistResultScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Button(
-                    onClick = { /* TODO: Save */ },
-                    modifier = Modifier.weight(1f).height(50.dp),
-                    // KUNCI PERBAIKAN: Gunakan skema warna MaterialTheme yang adaptif
+                    onClick = onBackClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.onBackground, // Akan jadi putih di dark mode, hitam di light mode
+                        containerColor = MaterialTheme.colorScheme.onBackground,
                         contentColor = MaterialTheme.colorScheme.background
                     ),
                     shape = RoundedCornerShape(50),
                     contentPadding = PaddingValues(horizontal = 8.dp)
                 ) {
                     Icon(
-                        Icons.Outlined.BookmarkBorder,
+                        imageVector = Icons.Outlined.Check,
                         contentDescription = null,
-                        // Hapus tint = Color.White, biarkan mengikuti contentColor
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Save to Wardrobe",
-                        // Hapus color = Color.White, biarkan mengikuti contentColor
+                        text = "Saved in Outfits",
                         fontSize = 13.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -207,21 +297,25 @@ fun StylistResultScreen(
                 }
 
                 OutlinedButton(
-                    onClick = { /* TODO: Change Items */ },
-                    modifier = Modifier.weight(1f).height(50.dp),
+                    onClick = onBackClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onBackground),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.onBackground
+                    ),
                     shape = RoundedCornerShape(50),
-                    contentPadding = PaddingValues(horizontal = 8.dp) // Samakan padding dengan tombol sebelah
+                    contentPadding = PaddingValues(horizontal = 8.dp)
                 ) {
                     Icon(
-                        Icons.Outlined.SwapHoriz,
+                        imageVector = Icons.Outlined.Refresh,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Change Items",
+                        text = "Ask Again",
                         fontSize = 13.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -234,14 +328,8 @@ fun StylistResultScreen(
     }
 }
 
-// Komponen Reusable untuk Kartu Pakaian di halaman Result
 @Composable
-fun ResultGarmentItem(
-    title: String,
-    subtitle: String,
-    price: String,
-    isOwned: Boolean
-) {
+fun ResultGarmentItem(garment: GarmentDto) {
     Surface(
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
@@ -252,8 +340,10 @@ fun ResultGarmentItem(
             modifier = Modifier.padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Kotak Gambar
-            Box(
+            AsyncImage(
+                model = garment.imageUrl,
+                contentDescription = garment.title,
+                contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(64.dp)
                     .clip(RoundedCornerShape(8.dp))
@@ -262,35 +352,131 @@ fun ResultGarmentItem(
 
             Spacer(modifier = Modifier.width(16.dp))
 
-            // Detail Teks
             Column(modifier = Modifier.weight(1f)) {
-                Text(text = title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onBackground) //[cite: 3]
+                Text(
+                    text = garment.title,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(text = subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) //[cite: 3]
+                Text(
+                    text = garment.reason ?: (garment.brand ?: garment.category),
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
 
-            // Harga & Status Badge
+            Spacer(modifier = Modifier.width(8.dp))
+
             Column(horizontalAlignment = Alignment.End) {
-                Text(text = price, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground) //[cite: 3]
+                Text(
+                    text = if (garment.isOwned) "Rp0" else formatRupiah(garment.price),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
                 Spacer(modifier = Modifier.height(6.dp))
-                if (isOwned) {
-                    // Badge Owned (Hijau)[cite: 3]
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = Color(0xFFE8F5E9),
-                        contentColor = Color(0xFF2E7D32)
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = Color(0xFFE8F5E9),
+                    contentColor = Color(0xFF2E7D32)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)) {
-                            Icon(Icons.Outlined.Person, contentDescription = null, modifier = Modifier.size(10.dp)) //[cite: 3]
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Owned", fontSize = 10.sp, fontWeight = FontWeight.Medium) //[cite: 3]
-                        }
+                        Icon(
+                            imageVector = Icons.Outlined.Checkroom,
+                            contentDescription = null,
+                            modifier = Modifier.size(10.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("In Closet", fontSize = 10.sp, fontWeight = FontWeight.Medium)
                     }
-                } else {
-                    // Teks New Purchase (Merah/Oranye)[cite: 3]
-                    Text("New Purchase", fontSize = 10.sp, color = Color(0xFFD84315), fontWeight = FontWeight.Medium) //[cite: 3]
                 }
             }
         }
     }
+}
+
+@Composable
+fun ResultSuggestionItem(suggestion: StylistSuggestionItemDto) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(64.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.ShoppingBag,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(16.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = suggestion.title,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = suggestion.reason ?: suggestion.category,
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = formatRupiah(suggestion.estimatedPrice),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "AI Suggestion",
+                    fontSize = 10.sp,
+                    color = Color(0xFFD84315),
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
+    }
+}
+
+private fun formatRupiah(amount: Double?): String {
+    if (amount == null || amount <= 0.0) return "Rp0"
+    val formatter = NumberFormat.getNumberInstance(Locale("id", "ID")).apply {
+        maximumFractionDigits = 0
+    }
+    return "Rp${formatter.format(amount)}"
 }

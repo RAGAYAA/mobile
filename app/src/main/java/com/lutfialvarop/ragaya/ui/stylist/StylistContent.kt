@@ -25,8 +25,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,47 +44,59 @@ data class StylistSuggestion(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StylistContent(
+    viewModel: StylistViewModel,
     modifier: Modifier = Modifier,
     onHistoryClick: () -> Unit = {},
     onResultClick: () -> Unit = {}
 ) {
+    val uiState by viewModel.uiState.collectAsState()
+    val isGenerating = uiState is StylistUiState.Generating
+
     var isVisible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { isVisible = true }
 
-    var isLoading by remember { mutableStateOf(true) }
+    // Navigasi otomatis ke StylistResultScreen ketika backend selesai generate outfit
+    LaunchedEffect(uiState) {
+        if (uiState is StylistUiState.Success) {
+            onResultClick()
+        }
+    }
+
+    var isLoadingChips by remember { mutableStateOf(true) }
     var chips by remember { mutableStateOf<List<StylistSuggestion>>(emptyList()) }
 
     LaunchedEffect(Unit) {
-        delay(1800)
+        delay(800)
         chips = listOf(
             StylistSuggestion("Afternoon Coffee Outfit", Icons.Outlined.LocalCafe),
             StylistSuggestion("Office Smart Casual", Icons.Outlined.WorkOutline),
             StylistSuggestion("Night Concert Vibe", Icons.Outlined.MusicNote),
             StylistSuggestion("Casual Hangout", Icons.Outlined.Checkroom)
         )
-        isLoading = false
+        isLoadingChips = false
     }
 
-    var inputText by remember { mutableStateOf("") }
-
-    // State untuk mendeteksi apakah Anda sedang memencet kotak teks
+    var inputText by remember { mutableStateOf(TextFieldValue("")) }
     var isFocused by remember { mutableStateOf(false) }
 
-    // 1. COLUMN UTAMA: Menggunakan verticalScroll agar OS Android bisa mengangkat layar saat keyboard muncul
     Column(
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding()
+            .imePadding()
     ) {
-        // 2. TOMBOL HISTORY: Dibuat terpisah di kanan atas agar tidak menabrak teks "Hello"
+        // Tombol History terpisah di kanan atas agar tidak menyatu dengan Greetings
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp),
+                .padding(top = 12.dp, end = 24.dp),
             contentAlignment = Alignment.TopEnd
         ) {
             IconButton(
-                onClick = onHistoryClick,
+                onClick = {
+                    viewModel.loadHistory()
+                    onHistoryClick()
+                },
                 modifier = Modifier.background(
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     shape = CircleShape
@@ -95,17 +111,18 @@ fun StylistContent(
             }
         }
 
-        // 3. KONTEN UTAMA
+        // Konten Utama rata tengah secara vertikal tanpa padding kaku
         Column(
-            modifier = Modifier.padding(horizontal = 24.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .padding(horizontal = 24.dp),
+            verticalArrangement = Arrangement.Center
         ) {
-            // PENGGANTI Arrangement.Center: Spacer ini menjaga teks tetap terlihat di tengah
-            // Tapi mencegah kotak teks terdorong ke bawah saat chips menghilang
-//            Spacer(modifier = Modifier.height(56.dp))
-
             AnimatedVisibility(
                 visible = isVisible,
-                enter = fadeIn(animationSpec = tween(700)) + slideInVertically(animationSpec = tween(700), initialOffsetY = { it / 3 })
+                enter = fadeIn(animationSpec = tween(700)) +
+                        slideInVertically(animationSpec = tween(700), initialOffsetY = { it / 3 })
             ) {
                 Column {
                     Text(
@@ -126,10 +143,10 @@ fun StylistContent(
                 }
             }
 
-            // 4. CHIPS: Menghilang dengan transisi mulus SAAT ANDA MENGETIK
-            AnimatedVisibility(visible = inputText.isEmpty()) {
+            // Chips saran outfit: hilang saat user mengetik, maksimal 3 chip / 2 baris
+            AnimatedVisibility(visible = inputText.text.isEmpty()) {
                 Column {
-                    if (isLoading) {
+                    if (isLoadingChips) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -141,25 +158,29 @@ fun StylistContent(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
-                            maxLines = 2 // KUNCI: Maksimal 2 baris (jika layar kecil)
+                            maxLines = 2
                         ) {
-                            // KUNCI: .take(3) memastikan maksimal hanya 3 tag yang akan muncul
                             chips.take(3).forEach { suggestion ->
                                 StylistChip(
                                     icon = suggestion.icon,
                                     text = suggestion.text,
-                                    onClick = { /* TODO */ }
+                                    onClick = {
+                                        inputText = TextFieldValue(
+                                            text = suggestion.text,
+                                            selection = TextRange(suggestion.text.length)
+                                        )
+                                        viewModel.submitPrompt(suggestion.text)
+                                    }
                                 )
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(32.dp))
+                    Spacer(modifier = Modifier.height(28.dp))
                 }
             }
 
-            // Jarak pengganti agar animasi saat chips hilang tidak loncat kasar
-            if (inputText.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(16.dp))
+            if (inputText.text.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(12.dp))
             }
 
             // Input Field Chat AI
@@ -181,28 +202,26 @@ fun StylistContent(
                             .padding(vertical = 4.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
-                        // Karena sekarang inputText adalah TextFieldValue, gunakan .text.isEmpty()
-                        if (inputText.isEmpty()) {
+                        if (inputText.text.isEmpty()) {
                             Text(
                                 text = "Describe your style or outfits...",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 14.sp,
                                 maxLines = 1,
-                                // PERBAIKAN 1: Tambahkan Ellipsis agar teks terpotong rapi dengan "..."
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                         BasicTextField(
-                            value = inputText, // Menggunakan TextFieldValue akan memperbaiki fitur double-click
+                            value = inputText,
                             onValueChange = { inputText = it },
-                            textStyle = androidx.compose.ui.text.TextStyle(
+                            textStyle = TextStyle(
                                 color = MaterialTheme.colorScheme.onSurface,
                                 fontSize = 14.sp
                             ),
                             singleLine = false,
                             minLines = 1,
                             maxLines = 6,
-                            cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .onFocusChanged { focusState ->
@@ -211,35 +230,85 @@ fun StylistContent(
                         )
                     }
 
-                    IconButton(onClick = { /* TODO: Upload Image */ }, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.Outlined.Image, contentDescription = "Upload", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                    IconButton(
+                        onClick = { /* TODO: Upload Image Reference */ },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Image,
+                            contentDescription = "Upload",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
+
                     Spacer(modifier = Modifier.width(4.dp))
+
                     Box(
-                        modifier = Modifier.size(40.dp).clip(CircleShape).clickable { onResultClick() }.background(MaterialTheme.colorScheme.primary),
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .clickable(enabled = !isGenerating && inputText.text.isNotBlank()) {
+                                viewModel.submitPrompt(inputText.text.trim())
+                            }
+                            .background(MaterialTheme.colorScheme.primary),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.ArrowUpward, contentDescription = "Submit", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(18.dp))
+                        if (isGenerating) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.ArrowUpward,
+                                contentDescription = "Submit",
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
 
+            if (uiState is StylistUiState.Error) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = (uiState as StylistUiState.Error).message,
+                    color = MaterialTheme.colorScheme.error,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 8.dp)
+                )
+            }
+
             Spacer(modifier = Modifier.height(16.dp))
 
+            // Footer branding tetap tampil baik saat mengetik maupun idle
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
+                Icon(
+                    imageVector = Icons.Outlined.AutoAwesome,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(16.dp)
+                )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("RAGAYA curates your wardrobe to match your personal style", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                Text(
+                    text = "RAGAYA curates your wardrobe to match your personal style",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp
+                )
             }
+
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StylistChip(icon: ImageVector, text: String, onClick: () -> Unit) {
     Surface(
@@ -285,7 +354,7 @@ fun SkeletonChipItem() {
     Box(
         modifier = Modifier
             .height(36.dp)
-            .width(130.dp) // Ukuran mendekati lebar chip normal
+            .width(130.dp)
             .clip(RoundedCornerShape(50))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alphaAnim))
     )
