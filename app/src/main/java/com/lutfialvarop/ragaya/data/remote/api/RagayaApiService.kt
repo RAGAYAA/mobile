@@ -81,4 +81,20 @@ interface RagayaApiService {
     suspend fun saveTryOnOutfit(
         @Path("id") tryOnId: String
     ): Response<ApiResponse<Unit>>
+
+    // E. Outfits (Explore Feed & Saved Outfits)
+    @GET("api/outfits")
+    suspend fun getOutfits(
+        @Query("source") source: String? = null,
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 20
+    ): Response<ApiResponse<OutfitListPayload>>
+
+    @DELETE("api/outfits/{id}")
+    suspend fun deleteOutfit(@Path("id") id: String): Response<ApiResponse<Unit>>
+
+    @GET("api/outfits/{id}")
+    suspend fun getOutfitById(
+        @Path("id") id: String
+    ): Response<ApiResponse<OutfitDto>>
 }

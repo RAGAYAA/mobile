@@ -159,4 +159,39 @@ class RagayaRepository(
             Result.failure(e)
         }
     }
+
+    // --- DELETE GARMENT ---
+    suspend fun deleteGarment(garmentId: String): Result<Unit> {
+        return try {
+            val res = api.deleteGarment(garmentId)
+            if (res.isSuccessful) Result.success(Unit)
+            else Result.failure(Exception(extractErrorMessage(res.errorBody()?.string(), res.code())))
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    // --- OUTFITS ---
+    suspend fun getOutfits(source: String? = null): Result<List<OutfitDto>> {
+        val filter = if (source.isNullOrBlank() || source.equals("All", ignoreCase = true)) {
+            null
+        } else {
+            source.uppercase()
+        }
+        return safeApiCall { api.getOutfits(source = filter) }.map { it.items }
+    }
+
+    suspend fun deleteOutfit(outfitId: String): Result<Unit> {
+        return try {
+            val res = api.deleteOutfit(outfitId)
+            if (res.isSuccessful) Result.success(Unit)
+            else Result.failure(Exception(extractErrorMessage(res.errorBody()?.string(), res.code())))
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getOutfitDetail(outfitId: String): Result<OutfitDto> {
+        return safeApiCall { api.getOutfitById(outfitId) }
+    }
 }

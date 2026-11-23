@@ -140,3 +140,21 @@ data class TryOnStatusDto(
     @SerializedName("error_message") val errorMessage: String? = null,
     @SerializedName("created_at") val createdAt: String? = null
 )
+
+// --- OUTFITS (EXPLORE / SAVED LOOKS) ---
+data class OutfitListPayload(
+    @SerializedName("items") val items: List<OutfitDto> = emptyList(),
+    @SerializedName("page") val page: Int = 1,
+    @SerializedName("limit") val limit: Int = 20
+)
+
+data class OutfitDto(
+    @SerializedName("id") val id: String,
+    @SerializedName("theme_name") val themeName: String,
+    @SerializedName("description") val description: String? = null,
+    @SerializedName("cover_image_url") val coverImageUrl: String? = null,
+    @SerializedName("total_price") val totalPrice: Double = 0.0,
+    @SerializedName("source") val source: String = "STYLIST", // STYLIST, TRY_ON, MANUAL
+    @SerializedName("created_at") val createdAt: String? = null,
+    @SerializedName("items") val items: List<GarmentDto> = emptyList()
+)

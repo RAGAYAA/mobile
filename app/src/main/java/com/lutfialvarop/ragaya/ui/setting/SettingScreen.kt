@@ -1,236 +1,186 @@
 package com.lutfialvarop.ragaya.ui.setting
 
-import android.content.pm.PackageManager
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
-
+import coil.compose.AsyncImage
 import com.lutfialvarop.ragaya.ui.component.DetailTopBar
-import com.lutfialvarop.ragaya.ui.component.setting.SettingsMenuItem
 
 @Composable
 fun SettingScreen(
-    onBackClick: () -> Unit = {}
+    viewModel: ProfileViewModel,
+    onLogoutClick: () -> Unit,
+    onBackClick: () -> Unit
 ) {
-    BackHandler {
-        onBackClick()
+    val context = LocalContext.current
+    val state by viewModel.uiState.collectAsState()
+    val scrollState = rememberScrollState()
+
+    val photoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        uri?.let { viewModel.updateReferencePhoto(context, it) }
     }
+
+    LaunchedEffect(Unit) {
+        viewModel.loadProfile()
+    }
+
+    BackHandler { onBackClick() }
 
     Scaffold(
         topBar = {
-            // Menggunakan DetailTopBar yang dapat digunakan ulang
-            DetailTopBar(
-                title = "Settings",
-                onBackClick = onBackClick
-            )
+            DetailTopBar(title = "Account & Settings", onBackClick = onBackClick)
         },
         containerColor = MaterialTheme.colorScheme.background
     ) { paddingValues ->
-        SettingsContent(modifier = Modifier.padding(paddingValues))
-    }
-}
-
-@Composable
-fun SettingsContent(modifier: Modifier = Modifier) {
-    // 1. Mengambil Konteks dan Versi Aplikasi dari Sistem Android
-    val context = LocalContext.current
-    val versionName = remember {
-        try {
-            val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-            packageInfo.versionName ?: "1.0.0"
-        } catch (e: PackageManager.NameNotFoundException) {
-            "1.0.0" // Default/Fallback jika gagal membaca
-        }
-    }
-
-    // 2. State untuk menyimpan status apakah aplikasi ini versi terbaru
-    var updateStatus by remember { mutableStateOf("Checking...") }
-    var isLatestVersion by remember { mutableStateOf(true) }
-
-    // 3. Simulasi Pengecekan ke Server (Berjalan di Background)
-    LaunchedEffect(Unit) {
-        // Simulasi loading/delay internet selama 1.5 detik
-        delay(1500)
-
-        // MOCKUP LOGIKA SERVER:
-        // Ceritanya kita fetch data dari API, lalu API membalas bahwa versi terbaru di server adalah "1.0.0"
-        val latestVersionFromServer = "1.0.0"
-
-        // Logika IF-ELSE untuk membandingkan
-        if (versionName == latestVersionFromServer) {
-            updateStatus = "Latest"
-            isLatestVersion = true
-        } else {
-            updateStatus = "Update Available"
-            isLatestVersion = false
-        }
-    }
-
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 24.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp)
-    ) {
-        // 1. Kartu Profil (Profile Card)
-        ProfileCard()
-
-        // 2. Daftar Menu Pengaturan
         Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            SettingsMenuItem(
-                icon = Icons.Outlined.PersonOutline,
-                title = "Accounts & Security",
-                onClick = { /* TODO */ }
-            )
-            SettingsMenuItem(
-                icon = Icons.Outlined.NotificationsNone,
-                title = "Notifications",
-                onClick = { /* TODO */ }
-            )
-            SettingsMenuItem(
-                icon = Icons.AutoMirrored.Outlined.HelpOutline,
-                title = "Help & Support",
-                onClick = { /* TODO */ }
-            )
-            SettingsMenuItem(
-                icon = Icons.Outlined.Info,
-                title = "About Us",
-                onClick = { /* TODO */ }
-            )
-            SettingsMenuItem(
-                icon = Icons.Outlined.CleaningServices,
-                title = "Clear Cache",
-                onClick = { /* TODO */ }
-            )
-        }
-
-        Spacer(modifier = Modifier.weight(1f))
-
-        // 3. Info Versi Aplikasi (Versioning) Dinamis
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "v$versionName", // Menggunakan variabel versionName dari sistem
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-
-            // Badge Status (Warnanya berubah tergantung if-else)
-            Surface(
-                shape = RoundedCornerShape(50),
-                // Jika butuh update, warnanya bisa jadi merah (error). Jika aman, abu-abu (surfaceVariant)
-                color = if (isLatestVersion || updateStatus == "Checking...")
-                    MaterialTheme.colorScheme.surfaceVariant
-                else
-                    MaterialTheme.colorScheme.errorContainer,
-            ) {
-                Text(
-                    text = updateStatus, // Teksnya dinamis ("Checking...", "Latest", atau "Update Available")
-                    fontSize = 10.sp,
-                    color = if (isLatestVersion || updateStatus == "Checking...")
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    else
-                        MaterialTheme.colorScheme.onErrorContainer,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun ProfileCard() {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface, // Background kartu menyesuaikan tema (terang/gelap)
-        shadowElevation = 2.dp,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .fillMaxSize()
+                .verticalScroll(scrollState)
+                .padding(paddingValues)
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // Avatar Profil
-                Box(
-                    modifier = Modifier
-                        .size(56.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)),
-                    contentAlignment = Alignment.Center
-                ) {
+            // Avatar & Info User Asli dari Google Sign-In
+            Box(
+                modifier = Modifier
+                    .size(84.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center
+            ) {
+                if (!state.user?.avatarUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = state.user?.avatarUrl,
+                        contentDescription = "Avatar",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
                     Icon(
                         imageVector = Icons.Outlined.Person,
-                        contentDescription = "Avatar",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(32.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(16.dp))
-
-                // Nama dan Email
-                Column {
-                    Text(
-                        text = "Lutfi Alvaro", // Bisa diganti dengan variabel nama
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        text = "lutfialvaro@binus.ac.id", // Bisa diganti dengan variabel email
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 2.dp)
+                        contentDescription = null,
+                        modifier = Modifier.size(40.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
-            // Tombol Edit Profil
-            IconButton(
-                onClick = { /* TODO: Aksi Edit */ },
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text(
+                text = state.user?.name ?: "Loading profile...",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Text(
+                text = state.user?.email ?: "",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // Kartu Foto Referensi Virtual Try-On
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.Edit,
-                    contentDescription = "Edit Profile",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
-                )
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "Virtual Try-On Reference Photo",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Used as your base body model when trying on garments.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    if (!state.user?.referencePhotoUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = state.user?.referencePhotoUrl,
+                            contentDescription = "Reference Photo",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(220.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+
+                    OutlinedButton(
+                        onClick = { photoPicker.launch("image/*") },
+                        enabled = !state.isUploadingPhoto,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                    ) {
+                        if (state.isUploadingPhoto) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Outlined.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (state.user?.hasReferencePhoto == true) "Change Reference Photo" else "Upload Reference Photo",
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(32.dp))
+
+            // Tombol Logout Asli
+            Button(
+                onClick = onLogoutClick,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFFB54B3E),
+                    contentColor = Color.White
+                ),
+                shape = RoundedCornerShape(50),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+            ) {
+                Icon(Icons.Outlined.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Sign Out", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
 }
-

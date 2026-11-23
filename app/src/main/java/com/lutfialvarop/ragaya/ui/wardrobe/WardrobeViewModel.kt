@@ -110,4 +110,12 @@ class WardrobeViewModel(private val repository: RagayaRepository) : ViewModel() 
     fun resetFormState() {
         _uiState.update { it.copy(errorMessage = null, extractedPreview = null) }
     }
+
+    fun deleteGarment(garmentId: String) {
+        viewModelScope.launch {
+            repository.deleteGarment(garmentId).onSuccess {
+                fetchGarments()
+            }
+        }
+    }
 }

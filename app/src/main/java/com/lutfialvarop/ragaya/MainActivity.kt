@@ -12,11 +12,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -26,12 +22,16 @@ import com.lutfialvarop.ragaya.di.RagayaViewModelFactory
 import com.lutfialvarop.ragaya.ui.component.BottomNavBar
 import com.lutfialvarop.ragaya.ui.component.MainTopBar
 import com.lutfialvarop.ragaya.ui.explore.ExploreContent
+import com.lutfialvarop.ragaya.ui.explore.ExploreViewModel
+import com.lutfialvarop.ragaya.ui.explore.OutfitDetailScreen
 import com.lutfialvarop.ragaya.ui.fittingroom.FittingRoomScreen
 import com.lutfialvarop.ragaya.ui.fittingroom.FittingRoomViewModel
 import com.lutfialvarop.ragaya.ui.login.LoginScreen
 import com.lutfialvarop.ragaya.ui.login.LoginViewModel
+import com.lutfialvarop.ragaya.ui.setting.ProfileViewModel
 import com.lutfialvarop.ragaya.ui.setting.SettingScreen
 import com.lutfialvarop.ragaya.ui.stylist.StylistContent
+import com.lutfialvarop.ragaya.ui.stylist.StylistHistorySheet
 import com.lutfialvarop.ragaya.ui.stylist.StylistResultScreen
 import com.lutfialvarop.ragaya.ui.stylist.StylistViewModel
 import com.lutfialvarop.ragaya.ui.theme.RAGAYATheme
@@ -50,12 +50,12 @@ class MainActivity : ComponentActivity() {
                 val appContainer = remember { AppContainer(context) }
                 val factory = remember { RagayaViewModelFactory(appContainer.repository) }
 
-                // Hanya LoginViewModel yang diinisialisasi di level root
                 val loginViewModel: LoginViewModel = viewModel(factory = factory)
                 val isLoggedIn by loginViewModel.isLoggedIn.collectAsState()
 
                 var currentRoute by remember { mutableStateOf("Main") }
                 var currentTab by remember { mutableStateOf("Explore") }
+                var showStylistHistory by remember { mutableStateOf(false) }
 
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -82,16 +82,25 @@ class MainActivity : ComponentActivity() {
                         }
 
                         true -> {
-                            // ViewModel fitur baru dibuat setelah user dipastikan login
+                            val exploreViewModel: ExploreViewModel = viewModel(factory = factory)
                             val wardrobeViewModel: WardrobeViewModel = viewModel(factory = factory)
                             val stylistViewModel: StylistViewModel = viewModel(factory = factory)
                             val fittingRoomViewModel: FittingRoomViewModel = viewModel(factory = factory)
+                            val profileViewModel: ProfileViewModel = viewModel(factory = factory)
 
                             BackHandler(enabled = currentRoute != "Main") {
-                                if (currentRoute == "Result") {
-                                    stylistViewModel.resetState()
+                                when (currentRoute) {
+                                    "Result" -> stylistViewModel.resetState()
+                                    "OutfitDetail" -> exploreViewModel.clearSelectedOutfit()
                                 }
                                 currentRoute = "Main"
+                            }
+
+                            if (showStylistHistory) {
+                                StylistHistorySheet(
+                                    viewModel = stylistViewModel,
+                                    onDismiss = { showStylistHistory = false }
+                                )
                             }
 
                             when (currentRoute) {
@@ -110,15 +119,23 @@ class MainActivity : ComponentActivity() {
                                     ) { paddingValues ->
                                         when (currentTab) {
                                             "Explore" -> ExploreContent(
-                                                modifier = Modifier.padding(paddingValues)
+                                                viewModel = exploreViewModel,
+                                                modifier = Modifier.padding(paddingValues),
+                                                onOutfitClick = { outfit ->
+                                                    exploreViewModel.openOutfitDetail(outfit)
+                                                    currentRoute = "OutfitDetail"
+                                                },
+                                                onNavigateToStylist = { currentTab = "Stylist" },
+                                                onNavigateToTryOn = { currentRoute = "FittingRoom" }
                                             )
                                             "Stylist" -> StylistContent(
                                                 viewModel = stylistViewModel,
                                                 modifier = Modifier.padding(paddingValues),
-                                                onHistoryClick = { /* TODO: Buka History */ },
+                                                onHistoryClick = { showStylistHistory = true },
                                                 onResultClick = { currentRoute = "Result" }
                                             )
                                             "Wardrobe" -> WardrobeContent(
+                                                viewModel = wardrobeViewModel,
                                                 modifier = Modifier.padding(paddingValues),
                                                 onAddGarmentClick = { currentRoute = "AddGarment" },
                                                 onFittingRoomClick = { currentRoute = "FittingRoom" }
@@ -128,6 +145,8 @@ class MainActivity : ComponentActivity() {
                                 }
                                 "Settings" -> {
                                     SettingScreen(
+                                        viewModel = profileViewModel,
+                                        onLogoutClick = { loginViewModel.logout() },
                                         onBackClick = { currentRoute = "Main" }
                                     )
                                 }
@@ -148,6 +167,19 @@ class MainActivity : ComponentActivity() {
                                         viewModel = stylistViewModel,
                                         onBackClick = {
                                             stylistViewModel.resetState()
+                                            currentRoute = "Main"
+                                        }
+                                    )
+                                }
+                                "OutfitDetail" -> {
+                                    OutfitDetailScreen(
+                                        viewModel = exploreViewModel,
+                                        onNavigateToTryOn = {
+                                            exploreViewModel.clearSelectedOutfit()
+                                            currentRoute = "FittingRoom"
+                                        },
+                                        onBackClick = {
+                                            exploreViewModel.clearSelectedOutfit()
                                             currentRoute = "Main"
                                         }
                                     )

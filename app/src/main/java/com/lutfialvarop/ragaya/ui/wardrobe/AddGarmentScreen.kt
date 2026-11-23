@@ -45,7 +45,6 @@ fun AddGarmentScreen(
     var isLinkMode by remember { mutableStateOf(true) }
     val scrollState = rememberScrollState()
 
-    // Bersihkan error & preview saat layar ditutup
     DisposableEffect(Unit) {
         onDispose {
             viewModel.resetFormState()
@@ -76,6 +75,7 @@ fun AddGarmentScreen(
                 .padding(paddingValues)
                 .padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
+            // Tab Switcher: Via Product Link vs Upload Photo
             Surface(
                 shape = RoundedCornerShape(50),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
@@ -169,6 +169,9 @@ private fun ModeTabButton(
     }
 }
 
+// =========================================================================
+// 1. ADD VIA LINK CARD (Form URL + Fetch + Preview + Confirm Save)
+// =========================================================================
 @Composable
 fun AddViaLinkCard(
     viewModel: WardrobeViewModel,
@@ -176,6 +179,7 @@ fun AddViaLinkCard(
 ) {
     val state by viewModel.uiState.collectAsState()
     var urlInput by remember { mutableStateOf("") }
+    var isOwned by remember { mutableStateOf(true) }
 
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -187,18 +191,146 @@ fun AddViaLinkCard(
             modifier = Modifier.padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // ... (Bagian header icon, judul, deskripsi, dan input URL tetap sama persis)
-            // Pastikan bagian preview bawahnya diubah menjadi seperti ini:
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Link,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.secondary
+                )
+            }
 
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Text(
+                text = "Paste Product URL",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = "RAGAYA AI extracts product imagery, silhouette cutouts, and fabric composition from boutique links.",
+                fontSize = 12.sp,
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                lineHeight = 18.sp
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // Input URL + Tombol Fetch
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Public,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            if (urlInput.isEmpty()) {
+                                Text(
+                                    text = "Paste URL Here...",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 14.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            BasicTextField(
+                                value = urlInput,
+                                onValueChange = { urlInput = it },
+                                textStyle = TextStyle(
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontSize = 14.sp
+                                ),
+                                singleLine = true,
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    Button(
+                        onClick = { viewModel.extractFromUrl(urlInput.trim()) },
+                        enabled = urlInput.isNotBlank() && !state.isExtractingUrl,
+                        shape = RoundedCornerShape(50),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                        modifier = Modifier.height(34.dp)
+                    ) {
+                        if (state.isExtractingUrl) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Outlined.Bolt,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Fetch", fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+
+            if (!state.errorMessage.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = state.errorMessage!!,
+                    color = MaterialTheme.colorScheme.error,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
+
+            // Hasil Preview Ekstraksi URL + Tombol Konfirmasi Simpan
             state.extractedPreview?.let { item ->
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(20.dp))
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
+                    Column(modifier = Modifier.padding(14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             AsyncImage(
                                 model = item.imageUrl,
@@ -221,7 +353,7 @@ fun AddViaLinkCard(
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = "${item.category} • ${item.brand ?: "Boutique"}",
+                                    text = "${item.category} •${item.brand ?: "Boutique"}",
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -230,8 +362,31 @@ fun AddViaLinkCard(
 
                         Spacer(modifier = Modifier.height(12.dp))
 
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (isOwned) "Save as Owned" else "Save as Wishlist",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                            Switch(
+                                checked = isOwned,
+                                onCheckedChange = { isOwned = it }
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
                         Button(
-                            onClick = { viewModel.confirmSaveExtractedGarment(isOwned = true, onSuccess = onSuccess) },
+                            onClick = {
+                                viewModel.confirmSaveExtractedGarment(
+                                    isOwned = isOwned,
+                                    onSuccess = onSuccess
+                                )
+                            },
                             enabled = !state.isSavingExtraction,
                             shape = RoundedCornerShape(50),
                             colors = ButtonDefaults.buttonColors(
@@ -240,7 +395,7 @@ fun AddViaLinkCard(
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(42.dp)
+                                .height(44.dp)
                         ) {
                             if (state.isSavingExtraction) {
                                 CircularProgressIndicator(
@@ -249,7 +404,11 @@ fun AddViaLinkCard(
                                     color = MaterialTheme.colorScheme.background
                                 )
                             } else {
-                                Text("Confirm & Save to Wardrobe", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                Text(
+                                    text = "Confirm & Save to Wardrobe",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
                             }
                         }
                     }
@@ -259,6 +418,9 @@ fun AddViaLinkCard(
     }
 }
 
+// =========================================================================
+// 2. ADD VIA IMAGE CARD (Upload Foto Galeri + Detail Pakaian)
+// =========================================================================
 @Composable
 fun AddViaImageCard(
     viewModel: WardrobeViewModel,
@@ -274,7 +436,7 @@ fun AddViaImageCard(
     var selectedCategory by remember { mutableStateOf("Tops") }
     var isOwned by remember { mutableStateOf(true) }
 
-    val categories = listOf("Tops", "Bottoms", "Outerwear", "Footwear")
+    val categories = listOf("Tops", "Bottoms", "Outerwear", "Dresses", "Footwear", "Accessories", "Other")
 
     val imagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
